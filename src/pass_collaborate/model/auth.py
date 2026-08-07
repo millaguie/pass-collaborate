@@ -180,16 +180,26 @@ class AuthStore(GoodConf):
         return config_file
 
     def _load_gpg_id_files(self) -> None:
-        """Load the data of the gpg-id files that is not already in the access store."""
+        """Import the gpg-id files that are not yet in the access store.
+
+        Merging the keys of an already imported gpg-id file would undo any
+        revocation done on the access store, so they are only warned about.
+        """
         for gpg_id in self.store_dir.rglob(".gpg-id"):
             access = self.gpg_id_access_key(gpg_id)
-            try:
-                existent_keys = self.access_keys(access)
-                for key in gpg_id.read_text().splitlines():
-                    if key not in existent_keys:
-                        self.access[access].append(key)
-            except KeyError:
-                self.access[access] = gpg_id.read_text().splitlines()
+            keys = gpg_id.read_text().splitlines()
+
+            if access not in self.access:
+                self.access[access] = keys
+                continue
+
+            unknown = [key for key in keys if key not in self.access_keys(access)]
+            if unknown:
+                log.warning(
+                    f"{gpg_id} contains keys that are not in the access store, "
+                    f"they will be removed on the next reencryption: "
+                    f"{', '.join(unknown)}"
+                )
 
     def save(self) -> None:
         """Save the contents of the authentication store."""
@@ -466,6 +476,10 @@ class AuthStore(GoodConf):
         # We may pass here when we remove the access of a user to a group,
         # therefore the access to the directory doesn't change as it's
         # binded to the group
+        if isinstance(revoke, User):
+            # An access entry can also be the key or the email of the user.
+            return [entry for entry in access if not revoke.match(entry)]
+
         with suppress(ValueError):
             access.remove(revoke.name)
 

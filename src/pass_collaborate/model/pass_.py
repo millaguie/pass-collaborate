@@ -239,7 +239,7 @@ class PassStore(BaseModel):
             gpg_id_file = gpg_id
         log.info(f"Updating the keys stored in {gpg_id}")
         keys.extend(self.allowed_keys(gpg_id_file))
-        gpg_id_file.write_text("\n".join(set(keys)) + "\n", encoding="utf-8")
+        gpg_id_file.write_text("\n".join(sorted(set(keys))) + "\n", encoding="utf-8")
 
     def can_decrypt(self, path: Path) -> bool:
         """Test if the user can decrypt a file.

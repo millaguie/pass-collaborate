@@ -436,3 +436,22 @@ def test_group_revoke_is_idempotent(
     assert result.exit_code == 0
     pass_.auth.reload()
     assert pass_.auth.access == {".gpg-id": [admin.key]}
+
+
+def test_revoke_a_user_that_is_in_the_access_by_key(
+    pass_: "PassStore", pass_dev: "PassStore", developer: "User"
+) -> None:
+    """
+    Given: A configured environment and a user authorized by their gpg key
+    When: Revoking their access
+    Then: The access is revoked and it's not restored from the gpg-id file
+    """
+    pass_.auth.add_user(name=developer.name, email=developer.email, key=developer.key)
+    pass_.change_access("web", [developer.key])
+    assert pass_dev.can_decrypt(pass_.path("web/production"))
+
+    pass_.change_access("web", remove_identifiers=[developer.email])  # act
+
+    pass_.auth.reload()
+    assert developer.key not in pass_.auth.access["web/.gpg-id"]
+    assert not pass_dev.can_decrypt(pass_.path("web/production"))

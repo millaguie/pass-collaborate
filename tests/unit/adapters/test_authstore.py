@@ -10,6 +10,8 @@ from pass_collaborate.model.auth import Group, User
 from ...factories import GroupFactory, UserFactory
 
 if TYPE_CHECKING:
+    from _pytest.logging import LogCaptureFixture
+
     from pass_collaborate.model.auth import AuthStore
     from pass_collaborate.model.key import GPGKey
 
@@ -175,16 +177,18 @@ def test_user_can_have_accents_on_name() -> None:
     assert user == result
 
 
-def test_auth_loads_gpg_id_even_if_entry_exists(
-    auth: "AuthStore", admin: "User"
+def test_auth_doesnt_load_gpg_id_if_entry_exists(
+    auth: "AuthStore", admin: "User", caplog: "LogCaptureFixture"
 ) -> None:
     """
-    Given: an auth store with a key in the access property
-    Then: The missing keys are loaded
+    Given: an auth store with an already imported gpg-id file
+    When: the gpg-id file has keys that the access store doesn't have
+    Then: The keys are not loaded, so a revocation is not undone, but warned about
     """
     auth.access[".gpg-id"] = []
     auth.save()
 
     auth.reload()  # act
 
-    assert auth.access[".gpg-id"] == [admin.key]
+    assert auth.access[".gpg-id"] == []
+    assert admin.key in caplog.records[0].message
